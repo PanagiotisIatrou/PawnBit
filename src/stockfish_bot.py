@@ -10,6 +10,7 @@ from grabbers.chesscom_grabber import ChesscomGrabber
 from grabbers.lichess_grabber import LichessGrabber
 from utilities import char_to_num
 import keyboard
+import random
 
 
 class StockfishBot(multiprocess.Process):
@@ -71,9 +72,14 @@ class StockfishBot(multiprocess.Process):
         # Get the start and end position screen coordinates
         start_pos, end_pos = self.get_move_pos(move)
 
+        # Feature: Randomize a bit the mouse dragging
+        lowest_latency = self.mouse_latency - 1.0 if self.mouse_latency >= 1.0 else 0
+        highest_latency = self.mouse_latency + 1.0
+        one_time_latency = random.uniform(lowest_latency, highest_latency)
+
         # Drag the piece from the start to the end position
         pyautogui.moveTo(start_pos[0], start_pos[1])
-        time.sleep(self.mouse_latency)
+        time.sleep(one_time_latency)
         pyautogui.dragTo(end_pos[0], end_pos[1])
 
         # Check for promotion. If there is a promotion,
@@ -189,6 +195,10 @@ class StockfishBot(multiprocess.Process):
             while True:
                 # Act if it is the player's turn
                 if (self.is_white and board.turn == chess.WHITE) or (not self.is_white and board.turn == chess.BLACK):
+                    # Feature: Give the illusion of variable thinking time
+                    some_time = random.uniform(self.mouse_latency, self.mouse_latency + 2.5)
+                    time.sleep(some_time)
+
                     # Think of a move
                     move = None
                     move_count = len(board.move_stack)
