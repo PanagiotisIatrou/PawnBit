@@ -17,8 +17,8 @@ def attach_to_session(executor_url, session_id):
 
     def new_command_execute(self, command, params=None):
         if command == "newSession":
-            # Mock the response
-            return {'success': 0, 'value': None, 'sessionId': session_id}
+            # Mock the response - Selenium 4.x expects this format
+            return {'value': {'sessionId': session_id, 'capabilities': {}}}
         else:
             return original_execute(self, command, params)
 
