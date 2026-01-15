@@ -5,6 +5,8 @@
 
 A bot for chess.com and lichess.org that automatically plays chess for you
 
+**New: Modern Dark Theme UI!**
+
 Chess.com
 ![](match_chesscom.gif)
 
@@ -24,21 +26,21 @@ Note that the mouse is being moved by python
 ## How to use
 1) Open a Terminal
 2) `cd PawnBit`
-3) Windows: `venv\Scripts\python.exe src\gui.py`
-   Linux: `venv/bin/python3 src/gui.py`
-4) **NEW:** Click "Auto Download" to automatically download and install Stockfish 17.1
-   Alternatively, click "Select Stockfish" to manually select a Stockfish executable you downloaded from https://stockfishchess.org/
-5) Click Open Browser. This will open ChromeDriver and load the selected chess website.
+3) Windows: `run.bat` or `venv\Scripts\python.exe src\gui_pyqt.py`
+   Linux: `./run.sh` or `venv/bin/python3 src/gui_pyqt.py`
+4) Click "Auto Download" to automatically download and install Stockfish 17.1
+   Alternatively, click "Select" to manually select a Stockfish executable
+5) Click "Open Browser" - this will open Chrome and navigate to your selected chess site
 6) Navigate to a live match (online or vs bot)
-7) Click Start (or press 1)
+7) Click "Start" (or press 1)
 8) Enjoy
 
-**Note** You can stop the bot at any time by pressing Stop or pressing 2.
+**Note:** You can stop the bot at any time by clicking "Stop" or pressing 2.
 
 ## Requirements
 - Python 3.8+
 - Google Chrome browser installed on your system
-- Internet connection (for auto-downloading Stockfish and opening chess websites)
+- Internet connection (for auto-downloading Stockfish and playing online)
 
 ## Currently supports
 - Windows/Linux platforms
@@ -47,6 +49,7 @@ Note that the mouse is being moved by python
 - Playing vs humans
 - Playing vs bots
 - **Automatic Stockfish download** - No need to manually download Stockfish anymore!
+- **Modern Dark Theme UI** - Beautiful, modern interface with card-based layout
 - Puzzles (with option for non-stop solving):
     - [ ] chess.com
     - [x] lichess.org
@@ -64,11 +67,16 @@ Note that the mouse is being moved by python
 - Depth level selection (1-20)
 - Memory (RAM) usage selection
 - CPU threads number selection
-- Slow Mover option (defaults to 100, 10 &le; Slow Mover &le; 1000)
+- Slow Mover option (defaults to 100, 10 ≤ Slow Mover ≤ 1000)
   lower values will make Stockfish take less time in games, higher values will make it think longer
 - Exporting finished games to PGN
 - W/D/L, accuracy and material statistics tracking
 - Evaluation bar display on the side
+
+## Keyboard Shortcuts
+- **1** - Start the bot (when browser is open)
+- **2** - Stop the bot (when running)
+- **3** - Make a move (in manual mode)
 
 ## Future features
 - Random delays in between moves to simulate human behavior
