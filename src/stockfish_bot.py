@@ -352,10 +352,16 @@ class StockfishBot(multiprocess.Process):
                         self.find_new_online_match()
                     return
         except Exception as e:
-            print(e)
+            # Log the error details
+            print(f"StockfishBot Error: {e}")
             exc_type, exc_obj, exc_tb = sys.exc_info()
             fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-            print(exc_type, fname, exc_tb.tb_lineno)
+            print(f"  Type: {exc_type}, File: {fname}, Line: {exc_tb.tb_lineno}")
+            # Notify the GUI about the error
+            try:
+                self.pipe.send(f"ERR_RUNTIME|{str(e)}")
+            except (BrokenPipeError, OSError):
+                pass
 
     def send_eval_data(self, stockfish, board, white_moves=None, white_best_moves=None, black_moves=None, black_best_moves=None):
         """Send evaluation, WDL, and material data to GUI"""
@@ -374,7 +380,7 @@ class StockfishBot(multiprocess.Process):
             # Get WDL stats if available
             try:
                 wdl_stats = stockfish.get_wdl_stats()
-            except:
+            except (AttributeError, KeyError, TypeError, ValueError):
                 wdl_stats = [0, 0, 0]
                 
             # Calculate material advantage (basic version)

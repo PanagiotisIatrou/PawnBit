@@ -1,9 +1,10 @@
-multiprocess==0.70.14
-selenium==4.9.1
-webdriver-manager==4.0.1
-PyAutoGUI==0.9.53
+multiprocess==0.70.16
+selenium==4.27.1
+webdriver-manager==4.0.2
+PyAutoGUI==0.9.54
 chess==1.10.0
 stockfish==3.28.0
-packaging==24.0
+packaging==24.2
 keyboard==0.13.5
-PyQt6==6.9.0
+PyQt6==6.8.0
+requests==2.32.3

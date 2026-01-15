@@ -1,16 +1,16 @@
 import os
-
+import platform
 import multiprocess
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk, filedialog
+from tkinter import ttk, filedialog, messagebox
 from selenium import webdriver
-from selenium.webdriver.chrome.service import Service
 from webdriver_manager.chrome import ChromeDriverManager
 from selenium.webdriver.chrome.service import Service as ChromeService
 from overlay import run
 from stockfish_bot import StockfishBot
+from stockfish_manager import is_stockfish_installed, get_stockfish_path, download_stockfish, verify_stockfish
 from selenium.common import WebDriverException
 import keyboard
 
@@ -25,8 +25,6 @@ class GUI:
         # The Selenium Chrome driver
         self.chrome = None
 
-        # # Used for storing the Stockfish Bot class Instance
-        # self.stockfish_bot = None
         self.chrome_url = None
         self.chrome_session_id = None
 
@@ -287,18 +285,34 @@ class GUI:
         )
         self.topmost_check_button.pack(anchor=tk.NW)
 
+        # Create the stockfish buttons frame
+        stockfish_buttons_frame = tk.Frame(left_frame)
+
         # Create the select stockfish button
         self.stockfish_path = ""
         self.select_stockfish_button = tk.Button(
-            left_frame,
+            stockfish_buttons_frame,
             text="Select Stockfish",
             command=self.on_select_stockfish_button_listener,
         )
-        self.select_stockfish_button.pack(anchor=tk.NW)
+        self.select_stockfish_button.pack(side=tk.LEFT, padx=(0, 5))
+
+        # Create the auto-download stockfish button
+        self.download_stockfish_button = tk.Button(
+            stockfish_buttons_frame,
+            text="Auto Download",
+            command=self.on_download_stockfish_button_listener,
+        )
+        self.download_stockfish_button.pack(side=tk.LEFT)
+
+        stockfish_buttons_frame.pack(anchor=tk.NW)
 
         # Create the stockfish path text
         self.stockfish_path_text = tk.Label(left_frame, text="", wraplength=180)
         self.stockfish_path_text.pack(anchor=tk.NW)
+
+        # Check if Stockfish is already installed via auto-download
+        self.check_auto_stockfish()
 
         left_frame.grid(row=0, column=0, padx=5, sticky=tk.NW)
 
@@ -470,34 +484,41 @@ class GUI:
                             # Update the evaluation info
                             self.update_evaluation_display(eval_str, wdl_str, material_str, bot_acc, opponent_acc)
                     elif data[:7] == "ERR_EXE":
-                        tk.messagebox.showerror(
+                        messagebox.showerror(
                             "Error",
                             "Stockfish path provided is not valid!"
                         )
                     elif data[:8] == "ERR_PERM":
-                        tk.messagebox.showerror(
+                        messagebox.showerror(
                             "Error",
                             "Stockfish path provided is not executable!"
                         )
                     elif data[:9] == "ERR_BOARD":
-                        tk.messagebox.showerror(
+                        messagebox.showerror(
                             "Error",
                             "Cant find board!"
                         )
                     elif data[:9] == "ERR_COLOR":
-                        tk.messagebox.showerror(
+                        messagebox.showerror(
                             "Error",
                             "Cant find player color!"
                         )
                     elif data[:9] == "ERR_MOVES":
-                        tk.messagebox.showerror(
+                        messagebox.showerror(
                             "Error",
                             "Cant find moves list!"
                         )
                     elif data[:12] == "ERR_GAMEOVER":
-                        tk.messagebox.showerror(
+                        messagebox.showerror(
                             "Error",
                             "Game has already finished!"
+                        )
+                    elif data[:11] == "ERR_RUNTIME":
+                        # Runtime error from bot
+                        error_msg = data.split("|")[1] if "|" in data else "Unknown error"
+                        messagebox.showerror(
+                            "Runtime Error",
+                            f"Bot encountered an error: {error_msg}"
                         )
             except (BrokenPipeError, OSError):
                 self.stockfish_bot_pipe = None
@@ -530,8 +551,16 @@ class GUI:
         try:
             chrome_install = ChromeDriverManager().install()
 
+            # Handle cross-platform chromedriver path
             folder = os.path.dirname(chrome_install)
-            chromedriver_path = os.path.join(folder, "chromedriver.exe")
+            if platform.system() == "Windows":
+                chromedriver_path = os.path.join(folder, "chromedriver.exe")
+            else:
+                chromedriver_path = os.path.join(folder, "chromedriver")
+
+            # If the expected path doesn't exist, use the returned path directly
+            if not os.path.exists(chromedriver_path):
+                chromedriver_path = chrome_install
 
             service = ChromeService(chromedriver_path)
             self.chrome = webdriver.Chrome(
@@ -544,7 +573,7 @@ class GUI:
             self.open_browser_button["text"] = "Open Browser"
             self.open_browser_button["state"] = "normal"
             self.open_browser_button.update()
-            tk.messagebox.showerror(
+            messagebox.showerror(
                 "Error",
                 "Cant find Chrome. You need to have Chrome installed for this to work.",
             )
@@ -555,7 +584,7 @@ class GUI:
             self.open_browser_button["text"] = "Open Browser"
             self.open_browser_button["state"] = "normal"
             self.open_browser_button.update()
-            tk.messagebox.showerror(
+            messagebox.showerror(
                 "Error",
                 f"An error occurred while opening the browser: {e}",
             )
@@ -586,7 +615,7 @@ class GUI:
         # Check if Slow mover value is valid
         slow_mover = self.slow_mover.get()
         if slow_mover < 10 or slow_mover > 1000:
-            tk.messagebox.showerror(
+            messagebox.showerror(
                 "Error",
                 "Slow Mover must be between 10 and 1000"
             )
@@ -594,7 +623,7 @@ class GUI:
 
         # Check if stockfish path is not empty
         if self.stockfish_path == "":
-            tk.messagebox.showerror(
+            messagebox.showerror(
                 "Error",
                 "Stockfish path is empty"
             )
@@ -602,7 +631,7 @@ class GUI:
 
         # Check if mouseless mode is enabled when on chess.com
         if self.enable_mouseless_mode.get() == 1 and self.website.get() == "chesscom":
-            tk.messagebox.showerror(
+            messagebox.showerror(
                 "Error", "Mouseless mode is only supported on lichess.org"
             )
             return
@@ -730,13 +759,80 @@ class GUI:
     def on_select_stockfish_button_listener(self):
         # Create the file dialog
         f = filedialog.askopenfilename()
-        if f is None:
+        if f is None or f == "":
             return
 
         # Set the Stockfish path
         self.stockfish_path = f
         self.stockfish_path_text["text"] = self.stockfish_path
         self.stockfish_path_text.update()
+
+    def check_auto_stockfish(self):
+        """Check if Stockfish is already installed via auto-download"""
+        if is_stockfish_installed():
+            path = get_stockfish_path()
+            if path and verify_stockfish(path):
+                self.stockfish_path = path
+                self.stockfish_path_text["text"] = f"(Auto) {path}"
+                self.stockfish_path_text.update()
+                self.download_stockfish_button["text"] = "Reinstall"
+                self.download_stockfish_button.update()
+
+    def on_download_stockfish_button_listener(self):
+        """Handle auto-download of Stockfish"""
+        # Disable the button during download
+        self.download_stockfish_button["state"] = "disabled"
+        self.download_stockfish_button["text"] = "Downloading..."
+        self.download_stockfish_button.update()
+
+        # Create a progress window
+        progress_window = tk.Toplevel(self.master)
+        progress_window.title("Downloading Stockfish")
+        progress_window.geometry("350x100")
+        progress_window.resizable(False, False)
+        progress_window.transient(self.master)
+        progress_window.grab_set()
+
+        # Progress bar and label
+        progress_label = tk.Label(progress_window, text="Starting download...")
+        progress_label.pack(pady=10)
+
+        progress_bar = ttk.Progressbar(progress_window, length=300, mode='determinate')
+        progress_bar.pack(pady=10)
+
+        def update_progress(percent, message):
+            """Update progress in a thread-safe manner"""
+            def do_update():
+                progress_bar['value'] = percent
+                progress_label['text'] = message
+                progress_window.update()
+            self.master.after(0, do_update)
+
+        def download_thread():
+            """Run download in a separate thread"""
+            path = download_stockfish(update_progress)
+
+            def finish_download():
+                progress_window.destroy()
+                if path and verify_stockfish(path):
+                    self.stockfish_path = path
+                    self.stockfish_path_text["text"] = f"(Auto) {path}"
+                    self.stockfish_path_text.update()
+                    self.download_stockfish_button["text"] = "Reinstall"
+                    self.download_stockfish_button["state"] = "normal"
+                    self.download_stockfish_button.update()
+                    messagebox.showinfo("Success", "Stockfish installed successfully!")
+                else:
+                    self.download_stockfish_button["text"] = "Auto Download"
+                    self.download_stockfish_button["state"] = "normal"
+                    self.download_stockfish_button.update()
+                    messagebox.showerror("Error", "Failed to download Stockfish. Please try again or download manually.")
+
+            self.master.after(0, finish_download)
+
+        # Start download in a thread to avoid freezing the GUI
+        thread = threading.Thread(target=download_thread, daemon=True)
+        thread.start()
 
     # Clears the Treeview
     def clear_tree(self):
@@ -804,7 +900,7 @@ class GUI:
                 self.material_text["fg"] = "red"
             else:
                 self.material_text["fg"] = "black"
-        except:
+        except (AttributeError, TypeError):
             self.material_text["fg"] = "black"
             
         # Update accuracy values
