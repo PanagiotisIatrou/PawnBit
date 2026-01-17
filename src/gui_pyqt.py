@@ -384,6 +384,11 @@ class MainWindow(QMainWindow):
         options.add_argument('--disable-blink-features=AutomationControlled')
         options.add_experimental_option('useAutomationExtension', False)
 
+        # Use persistent profile directory to save login sessions
+        profile_dir = os.path.join(os.path.expanduser("~"), ".pawnbit", "chrome_profile")
+        os.makedirs(profile_dir, exist_ok=True)
+        options.add_argument(f'--user-data-dir={profile_dir}')
+
         try:
             chrome_install = ChromeDriverManager().install()
 
@@ -423,7 +428,7 @@ class MainWindow(QMainWindow):
             self.chrome.get("https://lichess.org")
 
         # Store session info
-        self.chrome_url = self.chrome.command_executor._url
+        self.chrome_url = self.chrome.service.service_url
         self.chrome_session_id = self.chrome.session_id
 
         # Update UI
@@ -495,7 +500,7 @@ class MainWindow(QMainWindow):
             enable_mouseless_mode=self.mouseless_cb.isChecked(),
             enable_non_stop_puzzles=self.nonstop_puzzles_cb.isChecked(),
             enable_non_stop_matches=self.nonstop_matches_cb.isChecked(),
-            enable_bongcloud=self.bongcloud_cb.isChecked(),
+            bongcloud=self.bongcloud_cb.isChecked(),
             mouse_latency=self.latency_slider.value(),
             slow_mover=slow_mover,
             skill_level=int(self.skill_slider.value()),
