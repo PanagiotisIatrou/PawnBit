@@ -1,86 +1,97 @@
 # PawnBit
-<a target="_blank" href="https://www.paypal.com/donate/?hosted_button_id=J65KNQYEK88ML">
-  <img src="https://img.shields.io/badge/Donate-PayPal-green.svg">
-</a>
 
-A bot for chess.com and lichess.org that automatically plays chess for you
+A powerful chess bot for Chess.com and Lichess.org with a modern dark theme UI
 
-**New: Modern Dark Theme UI!**
+## Screenshots
 
-Chess.com
-![](match_chesscom.gif)
+### Modern Dark Theme UI
+![PawnBit UI](screenshot_ui.png)
 
-Lichess.org
-![](match_lichess.gif)
-Note that the mouse is being moved by python
+### Bot in Action
+![PawnBit Running](screenshot_game.png)
 
-## How to install
-1) Clone the repository or just download the repository as a .zip
-2) Open a Terminal
-3) `cd PawnBit`
-4) Windows: `python -m venv venv`
-   Linux: `python3 -m venv venv`
-5) Windows: `venv\Scripts\pip.exe install -r requirements.txt`
-   Linux: `venv/bin/pip3 install -r requirements.txt`
+## Features
 
-## How to use
-1) Open a Terminal
-2) `cd PawnBit`
-3) Windows: `run.bat` or `venv\Scripts\python.exe src\gui_pyqt.py`
-   Linux: `./run.sh` or `venv/bin/python3 src/gui_pyqt.py`
-4) Click "Auto Download" to automatically download and install Stockfish 17.1
-   Alternatively, click "Select" to manually select a Stockfish executable
-5) Click "Open Browser" - this will open Chrome and navigate to your selected chess site
-6) Navigate to a live match (online or vs bot)
-7) Click "Start" (or press 1)
-8) Enjoy
+- **Modern Dark Theme UI** - Beautiful, sleek interface with card-based layout
+- **Automatic Stockfish Download** - One-click download of Stockfish 17.1
+- **Persistent Login Sessions** - Stay logged in to your chess accounts between sessions
+- **Real-time Statistics** - W/D/L, evaluation, accuracy, and material tracking
+- **Manual Mode** - Control when moves are made with on-screen arrow overlay
+- **Mouseless Mode** - Moves made without mouse movement (Lichess only)
+- **Bongcloud Mode** - For the memes ( ͡° ͜ʖ ͡°)
 
-**Note:** You can stop the bot at any time by clicking "Stop" or pressing 2.
+## Installation
+
+1. Clone or download the repository
+2. Open a terminal and navigate to the PawnBit folder
+3. Create a virtual environment:
+   - Windows: `python -m venv venv`
+   - Linux: `python3 -m venv venv`
+4. Install dependencies:
+   - Windows: `venv\Scripts\pip.exe install -r requirements.txt`
+   - Linux: `venv/bin/pip3 install -r requirements.txt`
+
+## Usage
+
+1. Run the application:
+   - Windows: `run.bat`
+   - Linux: `./run.sh`
+2. Click **"Auto Download"** to install Stockfish (or "Select" to choose your own)
+3. Select your website (Chess.com or Lichess.org)
+4. Click **"Open Browser"** - Chrome will open and navigate to your selected site
+5. Log in to your account (your session will be saved for next time)
+6. Navigate to a live match
+7. Click **"Start"** (or press `1`)
+8. Watch the bot play!
+
+**Tip:** Press `2` or click "Stop" to stop the bot at any time.
 
 ## Requirements
-- Python 3.8+
-- Google Chrome browser installed on your system
-- Internet connection (for auto-downloading Stockfish and playing online)
 
-## Currently supports
-- Windows/Linux platforms
-- Chess.com
-- Lichess.org
-- Playing vs humans
-- Playing vs bots
-- **Automatic Stockfish download** - No need to manually download Stockfish anymore!
-- **Modern Dark Theme UI** - Beautiful, modern interface with card-based layout
-- Puzzles (with option for non-stop solving):
-    - [ ] chess.com
-    - [x] lichess.org
-- Manual mode (Press or hold 3 to move when enabled)
-  An arrow with the best move is also displayed
-- Mouseless mode (The moves are made without the mouse moving, also works while the browser is at the background):
-    - [ ] chess.com
-    - [x] lichess.org
-- Bongcloud mode ( ͡° ͜ʖ ͡° )
-- Non-stop mode (The bot will play non-stop)
-    - [ ] chess.com
-    - [x] lichess.org
-- Ability to add a fixed amount of mouse latency
-- Skill level selection (0-20)
-- Depth level selection (1-20)
-- Memory (RAM) usage selection
-- CPU threads number selection
-- Slow Mover option (defaults to 100, 10 ≤ Slow Mover ≤ 1000)
-  lower values will make Stockfish take less time in games, higher values will make it think longer
-- Exporting finished games to PGN
-- W/D/L, accuracy and material statistics tracking
-- Evaluation bar display on the side
+- Python 3.8+
+- Google Chrome browser
+- Internet connection
 
 ## Keyboard Shortcuts
-- **1** - Start the bot (when browser is open)
-- **2** - Stop the bot (when running)
-- **3** - Make a move (in manual mode)
 
-## Future features
-- Random delays in between moves to simulate human behavior
+| Key | Action |
+|-----|--------|
+| `1` | Start the bot |
+| `2` | Stop the bot |
+| `3` | Make a move (Manual Mode) |
+
+## Engine Settings
+
+| Setting | Range | Description |
+|---------|-------|-------------|
+| Skill Level | 0-20 | Stockfish playing strength |
+| Depth | 1-20 | Search depth for moves |
+| Slow Mover | 10-1000 | Time management (lower = faster moves) |
+| Memory | 16-16384 MB | RAM allocated to Stockfish |
+| CPU Threads | 1-128 | Parallel processing threads |
+
+## Play Modes
+
+- **Manual Mode** - Press `3` to make moves; shows best move arrow on screen
+- **Mouseless Mode** - Moves without mouse movement (Lichess only)
+- **Non-stop Puzzles** - Automatically solve puzzles continuously (Lichess only)
+- **Non-stop Matches** - Play games back-to-back automatically (Lichess only)
+- **Bongcloud** - Opens with the Bongcloud Attack
+
+## Platform Support
+
+| Feature | Chess.com | Lichess.org |
+|---------|-----------|-------------|
+| Online Play | Yes | Yes |
+| Bot Games | Yes | Yes |
+| Puzzles | No | Yes |
+| Mouseless Mode | No | Yes |
+| Non-stop Matches | No | Yes |
 
 ## Disclaimer
-Under no circumstances should you use this bot to cheat in online games or tournaments. This bot was made for educational purposes only.
-Using this bot to cheat in online games or tournaments is against the rules of chess.com and will result in a ban.
+
+This bot is for **educational purposes only**. Using bots to cheat in online games violates the terms of service of Chess.com and Lichess.org and may result in account bans. Use responsibly.
+
+## Credits
+
+Based on [PawnBit by PanagiotisIatrou](https://github.com/PanagiotisIatrou/PawnBit)
