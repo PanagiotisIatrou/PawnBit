@@ -83,14 +83,13 @@ class ChesscomGrabber(Grabber):
         # Select all children with class containing "white node" or "black node"
         # Moves that are not pawn moves have a different structure
         # containing children
-        if not self.moves_list:
-            # If the moves list is empty, find all moves
-            moves = move_list_elem.find_elements(By.CSS_SELECTOR, "div.node[data-node]")
-        else:
-            # If the moves list is not empty, find only the new moves
-            moves = move_list_elem.find_elements(By.CSS_SELECTOR, "div.node[data-node]:not([data-processed])")
+        moves = move_list_elem.find_elements(By.CSS_SELECTOR, "div.node[data-node]")
 
         for move in moves:
+            move_id = move.get_attribute("data-node")
+            if move_id in self.moves_list:
+                continue
+
             move_class = move.get_attribute("class")
 
             # Check if it is indeed a move
@@ -106,7 +105,7 @@ class ChesscomGrabber(Grabber):
                 # Check if it was en-passant or figure-move
                 if figure is None:
                     # If the moves_list is empty or the last move was not the current move
-                    self.moves_list[move.get_attribute("data-node")] = move.text
+                    self.moves_list[move_id] = move.text
                 elif "=" in move.text:
                     m = move.text + figure
                     # If the move is a check, add the + in the end
@@ -115,13 +114,10 @@ class ChesscomGrabber(Grabber):
                         m += "+"
 
                     # If the moves_list is empty or the last move was not the current move
-                    self.moves_list[move.get_attribute("data-node")] = m
+                    self.moves_list[move_id] = m
                 else:
                     # If the moves_list is empty or the last move was not the current move
-                    self.moves_list[move.get_attribute("data-node")] = figure + move.text
-
-                # Mark the move as processed
-                self.chrome.execute_script("arguments[0].setAttribute('data-processed', 'true')", move)
+                    self.moves_list[move_id] = figure + move.text
 
         return list(self.moves_list.values())
 
