@@ -1,6 +1,6 @@
 import re
-
-from selenium.common import NoSuchElementException, StaleElementReferenceException
+import time
+from selenium.common import NoSuchElementException, WebDriverException
 from selenium.webdriver.common.by import By
 
 from grabbers.grabber import Grabber
@@ -11,31 +11,68 @@ class LichessGrabber(Grabber):
         super().__init__(chrome_url, chrome_session_id)
         self.tag_name = None
 
-    def update_board_elem(self):
-        # Keep looking for board
+    def update_board_elem(self, stop_queue=None):
+        """Keep looking for the board element until found, browser closed, or STOP signal."""
         while True:
+            # Check for STOP signal from GUI
+            if stop_queue and not stop_queue.empty():
+                try:
+                    if stop_queue.get_nowait() == "STOP":
+                        return
+                except Exception:
+                    pass
+
             try:
                 # Try finding the normal board
-                self._board_elem = self.chrome.find_element(By.XPATH,
-                                                            '//*[@id="main-wrap"]/main/div[1]/div[1]/div/cg-container')
-                return
+                self._board_elem = self.chrome.find_element(By.XPATH, '//*[@id="main-wrap"]/main/div[1]/div[1]/div/cg-container')
+                if self._board_elem:
+                    return
             except NoSuchElementException:
                 try:
                     # Try finding the board in the puzzles page
                     self._board_elem = self.chrome.find_element(By.XPATH, '/html/body/div[2]/main/div[1]/div/cg-container')
-                    return
+                    if self._board_elem:
+                        return
                 except NoSuchElementException:
                     self._board_elem = None
+            except (WebDriverException, Exception):
+                # Browser likely closed or disconnected
+                self._board_elem = None
+                return
+
+            # Optimized: wait a bit before next check to save CPU
+            time.sleep(1)
 
     def is_white(self):
-        # sourcery skip: assign-if-exp, boolean-if-exp-identity, remove-unnecessary-cast
-        # Get "ranks" child
-        children = self._board_elem.find_elements(By.XPATH, "./*")
-        child = [x for x in children if "ranks" in x.get_attribute("class")][0]
-        if child.get_attribute("class") == "ranks":
+        if not self._board_elem:
+            return None
+        try:
+            # 1. Try orientation class on cg-wrap or cg-container
+            container = self.chrome.find_element(By.CSS_SELECTOR, ".cg-wrap, .cg-container")
+            cls = container.get_attribute("class")
+            if "orientation-white" in cls: return True
+            if "orientation-black" in cls: return False
+            
+            # 2. Fallback: Check the coordinate labels (ranks)
+            # Find all <coord> elements inside <coords class="ranks">
+            coords = self.chrome.find_elements(By.CSS_SELECTOR, "coords.ranks coord")
+            if coords:
+                # Get the text of the first coordinate label (usually top-most)
+                first_coord = coords[0].text
+                # In White orientation, top-most rank label is '8'. In Black, it's '1'.
+                if '8' in first_coord: return True
+                if '1' in first_coord: return False
+            
+            # 3. Last fallback: Check files
+            files = self.chrome.find_elements(By.CSS_SELECTOR, "coords.files coord")
+            if files:
+                first_file = files[0].text
+                if 'a' in first_file: return True
+                if 'h' in first_file: return False
+
+            return True # Default to White
+        except Exception:
             return True
-        else:
-            return False
 
     def is_game_over(self):
         # sourcery skip: assign-if-exp, boolean-if-exp-identity, reintroduce-else, remove-unnecessary-cast
@@ -178,15 +215,74 @@ class LichessGrabber(Grabber):
         # Find the next new game button
         try:
             next_button = self.chrome.find_element(By.XPATH, "//*[contains(text(), 'New opponent')]")
-        except NoSuchElementException:
-            return
-        except StaleElementReferenceException:
-            return
+            self.chrome.execute_script("arguments[0].click();", next_button)
+        except (NoSuchElementException, Exception):
+            pass
 
-        # Click the next game button
-        self.chrome.execute_script("arguments[0].click();", next_button)
+    def make_mouseless_move(self, move, move_count, human_like=False):
+        from selenium.webdriver.common.action_chains import ActionChains
+        import random
 
-    def make_mouseless_move(self, move, move_count):
-        message = '{"t":"move","d":{"u":"' + move + '","b":1,"a":' + str(move_count) + '}}'
-        script = 'lichess.socket.ws.send(JSON.stringify(' + message + '))'
-        self.chrome.execute_script(script)
+        # ─── METHOD 1: Direct Injection (FAST) ────────────────────
+        # Only used if human_like is OFF for maximum speed/efficiency.
+        if not human_like:
+            script_api = """
+            (function() {
+                try {
+                    var uci = arguments[0];
+                    var count = arguments[1];
+                    if (window.lichess && lichess.pubsub) {
+                        lichess.pubsub.emit('socket.send', 'move', {u: uci, b: 1, a: count});
+                        return true;
+                    }
+                    var board = document.querySelector('cg-board');
+                    if (board && board.parentNode && board.parentNode.chessground) {
+                        board.parentNode.chessground.move(uci.substring(0,2), uci.substring(2,4));
+                        return true;
+                    }
+                } catch(e) {}
+                return false;
+            })();
+            """
+            try:
+                if self.chrome.execute_script(script_api, move, move_count):
+                    return True
+            except Exception:
+                pass
+
+        # ─── METHOD 2: The Ghost Human (REALISTIC) ────────────────
+        # Used if human_like is ON, or as a fallback.
+        try:
+            board = self._board_elem if "cg-board" in self._board_elem.tag_name else self._board_elem.find_element(By.TAG_NAME, "cg-board")
+            rect = board.rect
+            is_white = "orientation-black" not in board.find_element(By.XPATH, "..").get_attribute("class")
+            
+            def get_rel_xy(sq):
+                # Only add jitter if human_like is enabled
+                jitter_x = random.uniform(-1.0, 1.0) if human_like else 0
+                jitter_y = random.uniform(-1.0, 1.0) if human_like else 0
+                
+                f = "abcdefgh".index(sq[0])
+                r = int(sq[1]) - 1
+                if is_white: return (f * 12.5 + 6.25 + jitter_x, (7 - r) * 12.5 + 6.25 + jitter_y)
+                return ((7 - f) * 12.5 + 6.25 + jitter_x, r * 12.5 + 6.25 + jitter_y)
+
+            f_x, f_y = get_rel_xy(move[0:2])
+            t_x, t_y = get_rel_xy(move[2:4])
+            
+            off_f_x = (f_x - 50) * rect['width'] / 100
+            off_f_y = (f_y - 50) * rect['height'] / 100
+            off_t_x = (t_x - 50) * rect['width'] / 100
+            off_t_y = (t_y - 50) * rect['height'] / 100
+
+            # Faster duration if not human_like
+            dur = random.randint(50, 150) if human_like else 10
+            actions = ActionChains(self.chrome, duration=dur)
+            actions.move_to_element_with_offset(board, off_f_x, off_f_y).click_and_hold()
+            if human_like: actions.pause(random.uniform(0.05, 0.15))
+            actions.move_to_element_with_offset(board, off_t_x, off_t_y).release().perform()
+            return True
+        except Exception:
+            pass
+
+        return False

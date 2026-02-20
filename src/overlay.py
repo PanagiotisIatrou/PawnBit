@@ -1,298 +1,147 @@
+import tkinter as tk
 import math
-import sys
+import queue
 import threading
-from PyQt6.QtCore import Qt, QPoint, QRect
-from PyQt6.QtGui import QBrush, QColor, QPainter, QPen, QGuiApplication, QPolygon, QFont
-from PyQt6.QtWidgets import QApplication, QWidget
 
-
-class OverlayScreen(QWidget):
-    def __init__(self, stockfish_queue):
-        super().__init__()
-        self.stockfish_queue = stockfish_queue
-
-        # Set the window to be the size of the screen
-        self.screen = QGuiApplication.screens()[0]
-        self.setFixedWidth(self.screen.size().width())
-        self.setFixedHeight(self.screen.size().height())
-
-        # Set the window to be transparent
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
-
-        # A list of QPolygon objects containing the points of the arrows
+class TkOverlay:
+    def __init__(self, master, overlay_queue):
+        self.master = master
+        self.overlay_queue = overlay_queue
+        
+        self.window = tk.Toplevel(master)
+        self.window.title("PawnBit Overlay")
+        
+        # Make it full screen, transparent, and stay on top
+        self.window.attributes("-topmost", True)
+        # "grey" will be our transparent color.
+        # Ensure we pick a color unlikely to be in the board.
+        self._trans_color = "#123456" 
+        self.window.attributes("-transparentcolor", self._trans_color)
+        self.window.attributes("-disabled", True) # Click-through
+        self.window.overrideredirect(True) # No title bar
+        
+        sw = self.window.winfo_screenwidth()
+        sh = self.window.winfo_screenheight()
+        self.window.geometry(f"{sw}x{sh}+0+0")
+        self.window.config(bg=self._trans_color)
+        
+        self.canvas = tk.Canvas(self.window, width=sw, height=sh, bg=self._trans_color, highlightthickness=0)
+        self.canvas.pack()
+        
+        self.running = True
         self.arrows = []
+        self.eval_visible = False
+        self.is_white = True
         
-        # Evaluation bar properties
-        self.eval_bar_visible = False
-        self.eval_value = 0.0
-        self.eval_type = "cp"  # "cp" for centipawns or "mate" for mate
-        self.eval_text = "0.00"
-        self.is_white = True  # Default assumption
+        # evaluation bar state
+        self.eval_val = 0.0
+        self.eval_type = "cp"
+        self.board_pos = None
+
+        # Start poll loop
+        threading.Thread(target=self._poll_queue, daemon=True).start()
+
+    def _poll_queue(self):
+        while self.running:
+            try:
+                msg = self.overlay_queue.get(timeout=0.1)
+                if msg == "STOP":
+                    self.master.after(0, self.destroy)
+                    break
+                
+                if isinstance(msg, list):
+                    self.master.after(0, lambda m=msg: self.draw_arrows(m))
+                elif isinstance(msg, dict):
+                    self.master.after(0, lambda m=msg: self.update_eval(m))
+            except queue.Empty:
+                continue
+            except Exception:
+                break
+
+    def draw_arrows(self, arrow_data):
+        self.canvas.delete("arrow")
+        for arrow in arrow_data:
+            start, end = arrow
+            self._create_arrow(start[0], start[1], end[0], end[1])
+
+    def _create_arrow(self, x1, y1, x2, y2):
+        # Draw a thick arrow using a line with an arrow head
+        # Red with some "transparency" isn't easy in pure tk, so we use a bright red
+        self.canvas.create_line(x1, y1, x2, y2, fill="red", width=5, arrow=tk.LAST, 
+                               arrowshape=(16, 20, 8), tags="arrow")
+
+    def update_eval(self, data):
+        if "eval" in data:
+            self.eval_val = data["eval"]
+            self.eval_type = data.get("eval_type", "cp")
+            self.eval_visible = True
         
-        # Board position, will be updated
-        self.board_position = None
+        if "board_position" in data:
+            self.board_pos = data["board_position"]
         
-        # Evaluation bar dimensions
-        self.eval_bar_width = 40
-        self.eval_bar_height = 400
-        self.eval_bar_x = 20  # Default x position
-        self.eval_bar_y = (self.height() - self.eval_bar_height) // 2  # Default y position
-        self.eval_bar_margin = 15  # Margin between board and eval bar
+        if "is_white" in data:
+            self.is_white = data["is_white"]
+            
+        self.draw_eval_bar()
 
-        # Start the message queue thread
-        self.message_queue_thread = threading.Thread(target=self.message_queue_thread)
-        self.message_queue_thread.start()
-
-    def message_queue_thread(self):
-        """
-        This thread is used to receive messages from the stockfish message queue
-        and update the arrows
-        Args:
-            None
-        Returns:
-            None
-        """
-
-        while True:
-            message = self.stockfish_queue.get()
-            if isinstance(message, list):
-                # Arrow data
-                self.set_arrows(message)
-            elif isinstance(message, dict) and "eval" in message:
-                # Evaluation data
-                eval_value = message["eval"]
-                eval_type = message.get("eval_type", "cp")
-                
-                # Update board position if provided
-                if "board_position" in message:
-                    self.board_position = message["board_position"]
-                    self.update_eval_bar_position()
-                
-                # Update bot color if provided
-                if "is_white" in message:
-                    self.is_white = message["is_white"]
-                
-                self.update_eval_bar(eval_value, eval_type)
-    
-    def update_eval_bar_position(self):
-        """
-        Update the evaluation bar position based on the chess board position
-        """
-        if not self.board_position:
+    def draw_eval_bar(self):
+        self.canvas.delete("eval")
+        if not self.eval_visible or not self.board_pos:
             return
-            
-        # Position the eval bar to the left of the board with a small margin
-        self.eval_bar_x = self.board_position['x'] - self.eval_bar_width - self.eval_bar_margin
         
-        # Make the eval bar the exact same height as the board
-        self.eval_bar_height = self.board_position['height']
-        self.eval_bar_y = self.board_position['y']
-            
-    def update_eval_bar(self, eval_value, eval_type="cp"):
-        """
-        Update the evaluation bar with a new value
-        Args:
-            eval_value: The evaluation value (float for centipawns, int for mate)
-            eval_type: "cp" for centipawns or "mate" for mate
-        """
-        self.eval_bar_visible = True
-        self.eval_type = eval_type
-        self.eval_value = eval_value
+        pos = self.board_pos
+        bx, by, bh = pos['x'], pos['y'], pos['height']
         
-        # Format text display
-        if eval_type == "cp":
-            self.eval_text = f"{eval_value:.2f}"
-        else:  # mate
-            self.eval_text = f"M{eval_value}"
+        # Eval bar dimensions
+        bar_w = 25
+        margin = 10
+        bar_x = bx - bar_w - margin
+        bar_y = by
+        bar_h = bh
         
-        self.update()
-
-    def set_arrows(self, arrows):
-        """
-        This function is used to set the arrows to be drawn on the screen
-        Args:
-            arrows: A list of tuples containing the start and end position of the arrows
-            in the form of ((start_point, end_point), (start_point, end_point))
-        Returns:
-            None
-        """
-
-        self.arrows = []
-        for arrow in arrows:
-            poly = self.get_arrow_polygon(
-                QPoint(arrow[0][0], arrow[0][1]),
-                QPoint(arrow[1][0], arrow[1][1])
-            )
-            self.arrows.append(poly)
-        self.update()
-
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        painter = QPainter(self)
+        # Background/Border
+        self.canvas.create_rectangle(bar_x-2, bar_y-2, bar_x+bar_w+2, bar_y+bar_h+2, 
+                                    fill="black", outline="#333", tags="eval")
         
-        # Draw arrows
-        painter.setPen(QPen(Qt.GlobalColor.red, 1, Qt.PenStyle.NoPen))
-        painter.setBrush(QBrush(QColor(255, 0, 0, 122), Qt.BrushStyle.SolidPattern))
-        for arrow in self.arrows:
-            painter.drawPolygon(arrow)
-        
-        # Draw evaluation bar if visible
-        if self.eval_bar_visible:
-            self.draw_eval_bar(painter)
-        
-        painter.end()
-    
-    def draw_eval_bar(self, painter):
-        """
-        Draw the evaluation bar on the screen
-        Args:
-            painter: QPainter object
-        """
-        # Bar border
-        border_rect = QRect(
-            self.eval_bar_x - 2, 
-            self.eval_bar_y - 2, 
-            self.eval_bar_width + 4, 
-            self.eval_bar_height + 4
-        )
-        painter.setPen(QPen(QColor(40, 40, 40), 2))
-        painter.setBrush(QBrush(QColor(40, 40, 40, 180)))
-        painter.drawRect(border_rect)
-        
-        # The eval value is already from the player's perspective
-        # (positive = advantage for the player, negative = advantage for opponent)
+        # Advantage calculation
         if self.eval_type == "cp":
-            value = max(min(float(self.eval_value), 10.0), -10.0)
-            player_advantage = 1.0 / (1.0 + math.exp(-value * 0.5))  # Sigmoid function
-        else:  # mate
-            mate_value = int(self.eval_value)
-            if mate_value > 0:  # Mate for player
-                player_advantage = 1.0  # Maximum advantage - full bar
-            else:  # Mate for opponent
-                player_advantage = 0.0  # Minimum advantage - no bar
-        
-        # Set colors based on player's color
-        if self.is_white:
-            bottom_color = QColor(235, 235, 235, 220)  # White
-            top_color = QColor(30, 30, 30, 220)       # Black
-        else:
-            bottom_color = QColor(30, 30, 30, 220)    # Black
-            top_color = QColor(235, 235, 235, 220)    # White
-        
-        # Calculate section heights
-        player_height = int(self.eval_bar_height * player_advantage)
-        opponent_height = self.eval_bar_height - player_height
-        
-        # Draw opponent's section (top)
-        opponent_rect = QRect(
-            self.eval_bar_x, 
-            self.eval_bar_y, 
-            self.eval_bar_width, 
-            opponent_height
-        )
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(top_color))
-        painter.drawRect(opponent_rect)
-        
-        # Draw player's section (bottom)
-        player_rect = QRect(
-            self.eval_bar_x, 
-            self.eval_bar_y + opponent_height, 
-            self.eval_bar_width, 
-            player_height
-        )
-        painter.setBrush(QBrush(bottom_color))
-        painter.drawRect(player_rect)
-        
-        # Draw the center line
-        center_y = self.eval_bar_y + (self.eval_bar_height // 2)
-        painter.setPen(QPen(QColor(100, 100, 100, 150), 1))
-        painter.drawLine(
-            self.eval_bar_x, 
-            center_y, 
-            self.eval_bar_x + self.eval_bar_width, 
-            center_y
-        )
-        
-        # Draw evaluation text
-        painter.setFont(QFont("Arial", 11, QFont.Weight.Bold))
-        
-        # Format the display text
-        display_text = self.eval_text
-        if self.eval_type == "cp" and float(self.eval_value) > 0:
-            display_text = "+" + display_text
+            val = max(min(float(self.eval_val), 10.0), -10.0)
+            adv = 1.0 / (1.0 + math.exp(-val * 0.5))
+        else: # mate
+            adv = 1.0 if int(self.eval_val) > 0 else 0.0
             
-        # Position text at the bottom
-        text_rect = QRect(
-            self.eval_bar_x, 
-            self.eval_bar_y + self.eval_bar_height - 20, 
-            self.eval_bar_width, 
-            20
-        )
+        # Colors
+        p_color = "white" if self.is_white else "#222"
+        o_color = "#222" if self.is_white else "white"
         
-        # Draw text background
-        painter.setBrush(QBrush(QColor(60, 60, 60, 180)))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawRect(text_rect)
+        # Draw sections
+        opp_h = int(bar_h * (1.0 - adv))
+        # Top (opponent)
+        self.canvas.create_rectangle(bar_x, bar_y, bar_x+bar_w, bar_y+opp_h, 
+                                    fill=o_color, outline="", tags="eval")
+        # Bottom (player)
+        self.canvas.create_rectangle(bar_x, bar_y+opp_h, bar_x+bar_w, bar_y+bar_h, 
+                                    fill=p_color, outline="", tags="eval")
         
-        # Draw text
-        painter.setPen(QPen(QColor(255, 255, 255)))
-        painter.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, display_text)
+        # Mid line
+        self.canvas.create_line(bar_x, bar_y+bh//2, bar_x+bar_w, bar_y+bh//2, fill="grey", tags="eval")
+        
+        # Text
+        txt = f"{self.eval_val:+.1f}" if self.eval_type == "cp" else f"M{self.eval_val}"
+        self.canvas.create_text(bar_x + bar_w//2, bar_y + bar_h - 10, text=txt, 
+                               fill="red", font=("Arial", 8, "bold"), tags="eval")
 
-    def get_arrow_polygon(self, start_point, end_point):
-        """
-        This function is used to get the polygon for the arrow
-        Args:
-            start_point: The start point of the arrow
-            end_point: The end point of the arrow
-        Returns:
-            A QPolygon object containing the points of the arrow
-        """
-
+    def destroy(self):
+        self.running = False
         try:
-            dx, dy = start_point.x() - end_point.x(), start_point.y() - end_point.y()
+            self.window.destroy()
+        except Exception:
+            pass
 
-            # Normalize the vector
-            leng = math.sqrt(dx ** 2 + dy ** 2)
-            norm_x, norm_y = dx / leng, dy / leng
-
-            # Get the perpendicular vector
-            perp_x = -norm_y
-            perp_y = norm_x
-
-            arrow_height = 25
-            left_x = end_point.x() + arrow_height * norm_x * 1.5 + arrow_height * perp_x
-            left_y = end_point.y() + arrow_height * norm_y * 1.5 + arrow_height * perp_y
-
-            right_x = end_point.x() + arrow_height * norm_x * 1.5 - arrow_height * perp_x
-            right_y = end_point.y() + arrow_height * norm_y * 1.5 - arrow_height * perp_y
-
-            point2 = QPoint(int(left_x), int(left_y))
-            point3 = QPoint(int(right_x), int(right_y))
-
-            mid_point1 = QPoint(int((2 / 5) * point2.x() + (3 / 5) * point3.x()), int((2 / 5) * point2.y() + (3 / 5) * point3.y()))
-            mid_point2 = QPoint(int((3 / 5) * point2.x() + (2 / 5) * point3.x()), int((3 / 5) * point2.y() + (2 / 5) * point3.y()))
-
-            start_left = QPoint(int(start_point.x() + (arrow_height / 5) * perp_x), int(start_point.y() + (arrow_height / 5) * perp_y))
-            start_right = QPoint(int(start_point.x() - (arrow_height / 5) * perp_x), int(start_point.y() - (arrow_height / 5) * perp_y))
-
-            return QPolygon([end_point, point2, mid_point1, start_right, start_left, mid_point2, point3])
-        except Exception as e:
-            print(e)
-
-
-def run(stockfish_queue):
-    """
-    This function is used to run the overlay
-    Args:
-        stockfish_queue: The message queue used to communicate with the stockfish thread
-    Returns:
-        None
-    """
-
-    app = QApplication(sys.argv)
-    overlay = OverlayScreen(stockfish_queue)
-    overlay.show()
-    app.exec()
+def run(overlay_queue):
+    # This is for backward compatibility if something still tries to 'run' it in a process
+    # But we will move away from this.
+    root = tk.Tk()
+    root.withdraw()
+    TkOverlay(root, overlay_queue)
+    root.mainloop()
